@@ -2,7 +2,6 @@ import 'package:dio/dio.dart';
 import 'package:get/get.dart' hide Response;
 
 import '../../core/constants/api_constants.dart';
-import '../../core/utils/network_service.dart';
 import '../../core/utils/storage_service.dart';
 import '../models/user_model.dart';
 
@@ -21,30 +20,30 @@ class AuthProvider {
     // Add auth token interceptor
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) {
-        final storage = Get.find<StorageService>();
-        final token = storage.getToken();
-        if (token != null) {
-          options.headers['Authorization'] = 'Bearer $token';
+        try {
+          final storage = Get.find<StorageService>();
+          final token = storage.getToken();
+          if (token != null) {
+            options.headers['Authorization'] = 'Bearer $token';
+          }
+        } catch (e) {
+          // StorageService not available
         }
         return handler.next(options);
       },
       onError: (error, handler) {
         if (error.response?.statusCode == 401) {
           // Token expired - clear auth data
-          final storage = Get.find<StorageService>();
-          storage.removeToken();
-          storage.removeUser();
-          Get.offAllNamed('/login');
+          try {
+            final storage = Get.find<StorageService>();
+            storage.removeToken();
+            storage.removeUser();
+          } catch (e) {
+            // StorageService not available
+          }
         }
         return handler.next(error);
       },
-    ));
-
-    // Add logging
-    _dio.interceptors.add(LogInterceptor(
-      requestBody: true,
-      responseBody: true,
-      logPrint: (obj) => print('🔐 Auth API: $obj'),
     ));
   }
 
@@ -70,7 +69,7 @@ class AuthProvider {
         return response.data!['data'] as Map<String, dynamic>;
       }
 
-      throw const ApiException(message: 'Registration failed');
+      throw Exception('Registration failed');
     } on DioException catch (e) {
       throw _handleDioError(e);
     }
@@ -94,7 +93,7 @@ class AuthProvider {
         return response.data!['data'] as Map<String, dynamic>;
       }
 
-      throw const ApiException(message: 'Login failed');
+      throw Exception('Login failed');
     } on DioException catch (e) {
       throw _handleDioError(e);
     }
@@ -111,7 +110,7 @@ class AuthProvider {
         return User.fromJson(response.data!['data'] as Map<String, dynamic>);
       }
 
-      throw const ApiException(message: 'Failed to get profile');
+      throw Exception('Failed to get profile');
     } on DioException catch (e) {
       throw _handleDioError(e);
     }
@@ -122,12 +121,10 @@ class AuthProvider {
       case DioExceptionType.connectionTimeout:
       case DioExceptionType.sendTimeout:
       case DioExceptionType.receiveTimeout:
-        return const NetworkException(
-            'Connection timed out. Please check your internet.');
+        return Exception('Connection timed out. Please check your internet.');
       case DioExceptionType.connectionError:
-        return const NetworkException('No internet connection.');
+        return Exception('Cannot connect to server. Is the backend running?');
       case DioExceptionType.badResponse:
-        final statusCode = e.response?.statusCode;
         final data = e.response?.data;
         String message = 'Server error';
 
@@ -135,16 +132,9 @@ class AuthProvider {
           message = data['message'] as String;
         }
 
-        if (statusCode == 401) {
-          return ApiException(message: message, statusCode: 401);
-        } else if (statusCode == 400) {
-          return ApiException(message: message, statusCode: 400);
-        } else if (statusCode == 409) {
-          return ApiException(message: 'Email already exists', statusCode: 409);
-        }
-        return ApiException(message: message, statusCode: statusCode);
+        return Exception(message);
       default:
-        return ApiException(message: e.message ?? 'Unknown error');
+        return Exception(e.message ?? 'Unknown error');
     }
   }
 }

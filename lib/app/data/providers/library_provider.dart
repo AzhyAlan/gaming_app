@@ -3,7 +3,6 @@ import 'package:get/get.dart' hide Response;
 
 import '../../core/constants/api_constants.dart';
 import '../../core/constants/app_constants.dart';
-import '../../core/utils/network_service.dart';
 import '../../core/utils/storage_service.dart';
 import '../models/library_item_model.dart';
 
@@ -22,19 +21,17 @@ class LibraryProvider {
     // Add auth token interceptor
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) {
-        final storage = Get.find<StorageService>();
-        final token = storage.getToken();
-        if (token != null) {
-          options.headers['Authorization'] = 'Bearer $token';
+        try {
+          final storage = Get.find<StorageService>();
+          final token = storage.getToken();
+          if (token != null) {
+            options.headers['Authorization'] = 'Bearer $token';
+          }
+        } catch (e) {
+          // StorageService not available
         }
         return handler.next(options);
       },
-    ));
-
-    _dio.interceptors.add(LogInterceptor(
-      requestBody: true,
-      responseBody: true,
-      logPrint: (obj) => print('📚 Library API: $obj'),
     ));
   }
 
@@ -54,7 +51,7 @@ class LibraryProvider {
             .toList();
       }
 
-      throw const ApiException(message: 'Failed to fetch library');
+      throw Exception('Failed to fetch library');
     } on DioException catch (e) {
       throw _handleDioError(e);
     }
@@ -84,7 +81,7 @@ class LibraryProvider {
             response.data!['data'] as Map<String, dynamic>);
       }
 
-      throw const ApiException(message: 'Failed to add game to library');
+      throw Exception('Failed to add game to library');
     } on DioException catch (e) {
       throw _handleDioError(e);
     }
@@ -103,7 +100,7 @@ class LibraryProvider {
             response.data!['data'] as Map<String, dynamic>);
       }
 
-      throw const ApiException(message: 'Failed to update progress');
+      throw Exception('Failed to update progress');
     } on DioException catch (e) {
       throw _handleDioError(e);
     }
@@ -122,7 +119,7 @@ class LibraryProvider {
             response.data!['data'] as Map<String, dynamic>);
       }
 
-      throw const ApiException(message: 'Failed to update status');
+      throw Exception('Failed to update status');
     } on DioException catch (e) {
       throw _handleDioError(e);
     }
@@ -136,7 +133,7 @@ class LibraryProvider {
       );
 
       if (response.statusCode != 200 && response.statusCode != 204) {
-        throw const ApiException(message: 'Failed to remove game');
+        throw Exception('Failed to remove game');
       }
     } on DioException catch (e) {
       throw _handleDioError(e);
@@ -148,11 +145,10 @@ class LibraryProvider {
       case DioExceptionType.connectionTimeout:
       case DioExceptionType.sendTimeout:
       case DioExceptionType.receiveTimeout:
-        return const NetworkException('Connection timed out.');
+        return Exception('Connection timed out.');
       case DioExceptionType.connectionError:
-        return const NetworkException('No internet connection.');
+        return Exception('Cannot connect to server. Is the backend running?');
       case DioExceptionType.badResponse:
-        final statusCode = e.response?.statusCode;
         final data = e.response?.data;
         String message = 'Server error';
 
@@ -160,9 +156,9 @@ class LibraryProvider {
           message = data['message'] as String;
         }
 
-        return ApiException(message: message, statusCode: statusCode);
+        return Exception(message);
       default:
-        return ApiException(message: e.message ?? 'Unknown error');
+        return Exception(e.message ?? 'Unknown error');
     }
   }
 }
